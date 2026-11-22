@@ -460,6 +460,42 @@ export const ProgramacionSemanal: React.FC = () => {
     return `${fIni.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })} al ${fFin.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })}`;
   };
 
+  // Obtener fecha exacta para cada día del ciclo (Miércoles a Martes)
+  const getFechaDia = (dayIndex: number) => {
+    let baseDate: Date;
+    if (data?.dotacion?.fechaInicio) {
+      const raw = data.dotacion.fechaInicio;
+      if (typeof raw === 'string') {
+        const parts = raw.split('T')[0].split('-');
+        if (parts.length === 3) {
+          baseDate = new Date(Date.UTC(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)));
+        } else {
+          baseDate = new Date(raw);
+        }
+      } else {
+        baseDate = new Date(raw);
+      }
+    } else {
+      // Cálculo de respaldo para el miércoles de la semana 'semana'
+      const jan4 = new Date(Date.UTC(anio, 0, 4));
+      const dayOfWeekJan4 = jan4.getUTCDay() || 7;
+      const primerLunes = new Date(jan4.getTime() - (dayOfWeekJan4 - 1) * 86400000);
+      baseDate = new Date(primerLunes.getTime() + ((semana - 1) * 7 + 2) * 86400000);
+    }
+
+    const target = new Date(baseDate.getTime() + dayIndex * 86400000);
+    const diaNum = target.getUTCDate().toString().padStart(2, '0');
+    const mesNum = (target.getUTCMonth() + 1).toString().padStart(2, '0');
+    const anioNum = target.getUTCFullYear();
+
+    return {
+      diaNum,
+      mesNum,
+      fechaCorta: `${diaNum}/${mesNum}`, // ej: "11/11"
+      fechaCompleta: `${diaNum}/${mesNum}/${anioNum}` // ej: "11/11/2026"
+    };
+  };
+
   const codigoPSActual = `PS${semana}${anio} ${ptoTbjo}`;
   const opsConEvidenciaCount = (data?.operaciones || []).filter(
     (op: any) =>
@@ -1014,7 +1050,12 @@ export const ProgramacionSemanal: React.FC = () => {
               >
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="truncate">{d.label}</span>
-                  <span className="text-[10px] text-slate-400 font-mono shrink-0">Día {d.dayIndex + 1}</span>
+                  <span
+                    className="text-[10px] font-mono font-extrabold bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded shrink-0 shadow-2xs"
+                    title={`Fecha oficial: ${getFechaDia(d.dayIndex).fechaCompleta}`}
+                  >
+                    {getFechaDia(d.dayIndex).fechaCorta}
+                  </span>
                 </div>
 
                 <div className="mt-2 flex items-center justify-between">
@@ -1204,7 +1245,12 @@ export const ProgramacionSemanal: React.FC = () => {
                       const val = op[propKey] || 0;
                       return (
                         <div key={d.key} className="text-center">
-                          <div className="text-[9px] font-bold text-slate-400 uppercase">{d.short}</div>
+                          <div className="text-[9px] font-bold text-slate-500 uppercase leading-none">
+                            {d.short}
+                            <span className="block text-[8px] font-mono font-extrabold text-sky-700 mt-0.5">
+                              {getFechaDia(d.dayIndex).fechaCorta}
+                            </span>
+                          </div>
                           <input
                             type="number"
                             step="0.5"
@@ -1260,13 +1306,30 @@ export const ProgramacionSemanal: React.FC = () => {
                 <th className="py-3 px-2 text-center">Op.</th>
                 <th className="py-3 px-3">Ubicación Técnica</th>
                 <th className="py-3 px-4">Descripción Operación & Avance</th>
-                <th className="py-3 px-2 text-center bg-sky-50/60">Mi</th>
-                <th className="py-3 px-2 text-center bg-sky-50/60">Ju</th>
-                <th className="py-3 px-2 text-center bg-sky-50/60">Vi</th>
-                <th className="py-3 px-2 text-center bg-slate-100/80">Sa</th>
-                <th className="py-3 px-2 text-center bg-slate-100/80">Do</th>
-                <th className="py-3 px-2 text-center bg-sky-50/60">Lu</th>
-                <th className="py-3 px-2 text-center bg-sky-50/60">Ma</th>
+                {DIAS.map((d) => {
+                  const f = getFechaDia(d.dayIndex);
+                  const isFinDeSemana = d.key === 'sa' || d.key === 'dom';
+                  return (
+                    <th
+                      key={d.key}
+                      className={`py-2 px-1 text-center border-x border-slate-200/60 select-none ${
+                        isFinDeSemana ? 'bg-slate-100/90 text-slate-600' : 'bg-sky-50/80 text-sky-950'
+                      }`}
+                    >
+                      <div className="font-black text-[11px] uppercase tracking-wider">{d.short}</div>
+                      <div
+                        className={`text-[10px] font-mono font-extrabold mt-0.5 px-1 py-0.5 rounded inline-block tracking-tighter shadow-2xs ${
+                          isFinDeSemana
+                            ? 'bg-slate-200 text-slate-700'
+                            : 'bg-sky-600 text-white'
+                        }`}
+                        title={`${d.label} ${f.fechaCompleta}`}
+                      >
+                        {f.fechaCorta}
+                      </div>
+                    </th>
+                  );
+                })}
                 <th className="py-3 px-3 text-center bg-slate-200/80 font-bold">Total HH</th>
                 <th className="py-3 px-3 text-center bg-emerald-50/80 text-emerald-900">Evidencia Informe PS</th>
                 <th className="py-3 px-2 text-center">Quitar</th>
@@ -1455,6 +1518,7 @@ export const ProgramacionSemanal: React.FC = () => {
                                         d.key === 'dom' ? 'hhDomingo' :
                                         d.key === 'lu' ? 'hhLunes' : 'hhMartes';
                         const val = op[propKey] || 0;
+                        const f = getFechaDia(d.dayIndex);
 
                         return (
                           <td key={d.key} className="py-2 px-1 text-center">
@@ -1465,6 +1529,7 @@ export const ProgramacionSemanal: React.FC = () => {
                               max="30"
                               defaultValue={val > 0 ? val : ''}
                               placeholder="-"
+                              title={`${d.label} ${f.fechaCompleta}: Cargar horas para OT ${op.numeroOrden} Op ${op.numeroOperacion}`}
                               onBlur={(e) => {
                                 const newH = parseFloat(e.target.value) || 0;
                                 if (newH !== val) handleSaveOperacionHours(op, d.key, newH);
