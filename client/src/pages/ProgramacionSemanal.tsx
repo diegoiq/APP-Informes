@@ -1298,30 +1298,30 @@ export const ProgramacionSemanal: React.FC = () => {
         </div>
 
         {/* VISTA TABLET / ESCRITORIO (TABLA COMPLETA >= 768px) */}
-        <div className="hidden md:block overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto overflow-y-auto max-h-[72vh] relative select-text border-t border-slate-200">
           <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-100 border-b border-slate-200 text-slate-600 font-extrabold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-3">Orden (OT)</th>
-                <th className="py-3 px-2 text-center">Op.</th>
-                <th className="py-3 px-3">Ubicación Técnica</th>
-                <th className="py-3 px-4">Descripción Operación & Avance</th>
+            <thead className="sticky top-0 z-20 shadow-xs">
+              <tr className="bg-slate-100 text-slate-700 font-extrabold uppercase tracking-wider text-[11px]">
+                <th className="py-3 px-3 sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300">Orden (OT)</th>
+                <th className="py-3 px-2 text-center sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300">Op.</th>
+                <th className="py-3 px-3 sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300">Ubicación Técnica</th>
+                <th className="py-3 px-4 sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300">Descripción Operación & Avance</th>
                 {DIAS.map((d) => {
                   const f = getFechaDia(d.dayIndex);
                   const isFinDeSemana = d.key === 'sa' || d.key === 'dom';
                   return (
                     <th
                       key={d.key}
-                      className={`py-2 px-1 text-center border-x border-slate-200/60 select-none ${
-                        isFinDeSemana ? 'bg-slate-100/90 text-slate-600' : 'bg-sky-50/80 text-sky-950'
+                      className={`py-2 px-1 text-center border-x border-slate-300 border-b-2 border-slate-300 select-none sticky top-0 z-20 ${
+                        isFinDeSemana ? 'bg-slate-200 text-slate-800' : 'bg-sky-100 text-sky-950'
                       }`}
                     >
                       <div className="font-black text-[11px] uppercase tracking-wider">{d.short}</div>
                       <div
                         className={`text-[10px] font-mono font-extrabold mt-0.5 px-1 py-0.5 rounded inline-block tracking-tighter shadow-2xs ${
                           isFinDeSemana
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-sky-600 text-white'
+                            ? 'bg-slate-300 text-slate-800'
+                            : 'bg-sky-700 text-white'
                         }`}
                         title={`${d.label} ${f.fechaCompleta}`}
                       >
@@ -1330,9 +1330,9 @@ export const ProgramacionSemanal: React.FC = () => {
                     </th>
                   );
                 })}
-                <th className="py-3 px-3 text-center bg-slate-200/80 font-bold">Total HH</th>
-                <th className="py-3 px-3 text-center bg-emerald-50/80 text-emerald-900">Evidencia Informe PS</th>
-                <th className="py-3 px-2 text-center">Quitar</th>
+                <th className="py-3 px-3 text-center sticky top-0 z-20 bg-slate-200 text-slate-900 border-b-2 border-slate-300 font-bold">Total HH</th>
+                <th className="py-3 px-3 text-center sticky top-0 z-20 bg-emerald-100 text-emerald-950 border-b-2 border-slate-300">Evidencia Informe PS</th>
+                <th className="py-3 px-2 text-center sticky top-0 z-20 bg-slate-100 border-b-2 border-slate-300">Quitar</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1519,9 +1519,15 @@ export const ProgramacionSemanal: React.FC = () => {
                                         d.key === 'lu' ? 'hhLunes' : 'hhMartes';
                         const val = op[propKey] || 0;
                         const f = getFechaDia(d.dayIndex);
+                        const isFinDeSemana = d.key === 'sa' || d.key === 'dom';
 
                         return (
-                          <td key={d.key} className="py-2 px-1 text-center">
+                          <td
+                            key={d.key}
+                            className={`py-2 px-1 text-center border-x border-slate-200 transition-colors ${
+                              isFinDeSemana ? 'bg-slate-50/50' : 'bg-sky-50/20'
+                            }`}
+                          >
                             <input
                               type="number"
                               step="0.5"
@@ -1536,8 +1542,8 @@ export const ProgramacionSemanal: React.FC = () => {
                               }}
                               className={`w-12 py-1 text-center rounded border font-bold text-xs transition ${
                                 val > 0
-                                  ? 'bg-sky-50 border-sky-400 text-sky-900 font-extrabold'
-                                  : 'bg-transparent border-transparent hover:border-slate-300 text-slate-400'
+                                  ? 'bg-sky-50 border-sky-400 text-sky-900 font-extrabold shadow-2xs'
+                                  : 'bg-transparent border-transparent hover:border-slate-300 text-slate-400 focus:bg-white focus:border-sky-500'
                               }`}
                             />
                           </td>
@@ -1587,53 +1593,53 @@ export const ProgramacionSemanal: React.FC = () => {
             </tbody>
 
             {/* Filas Oficiales de Nivelación y Densidad al Pie */}
-            <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-extrabold text-xs">
+            <tfoot className="sticky bottom-0 z-20 border-t-2 border-slate-300 bg-slate-100 font-extrabold text-xs shadow-md">
               <tr className="border-b border-slate-200">
-                <td colSpan={4} className="py-3 px-4 text-right text-slate-700 uppercase tracking-wider text-[11px]">
+                <td colSpan={4} className="py-2.5 px-4 text-right text-slate-700 uppercase tracking-wider text-[11px] bg-slate-100">
                   Total HH disponibles por día
                 </td>
                 {DIAS.map((d) => (
-                  <td key={d.key} className="py-3 px-1 text-center text-slate-800">
+                  <td key={d.key} className="py-2.5 px-1 text-center text-slate-800 bg-slate-100 border-x border-slate-200">
                     {data?.horasDisponibles?.[d.key] ?? 0}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-center text-slate-900 bg-slate-200">
+                <td className="py-2.5 px-3 text-center text-slate-900 bg-slate-200">
                   {data?.horasDisponibles?.total ?? 252}
                 </td>
-                <td colSpan={2}></td>
+                <td colSpan={2} className="bg-slate-100"></td>
               </tr>
 
               <tr className="border-b border-slate-200">
-                <td colSpan={4} className="py-3 px-4 text-right text-sky-800 uppercase tracking-wider text-[11px]">
+                <td colSpan={4} className="py-2.5 px-4 text-right text-sky-800 uppercase tracking-wider text-[11px] bg-sky-50">
                   Total HH programadas por día
                 </td>
                 {DIAS.map((d) => (
-                  <td key={d.key} className="py-3 px-1 text-center text-sky-700">
+                  <td key={d.key} className="py-2.5 px-1 text-center text-sky-800 bg-sky-50 border-x border-sky-100">
                     {data?.horasProgramadas?.[d.key] ?? 0}
                   </td>
                 ))}
-                <td className="py-3 px-3 text-center text-sky-900 bg-sky-100">
+                <td className="py-2.5 px-3 text-center text-sky-950 bg-sky-200">
                   {data?.horasProgramadas?.total ?? 0}
                 </td>
-                <td colSpan={2}></td>
+                <td colSpan={2} className="bg-sky-50"></td>
               </tr>
 
               <tr className="bg-slate-900 text-white">
-                <td colSpan={4} className="py-3 px-4 text-right text-emerald-400 uppercase tracking-wider text-[11px]">
+                <td colSpan={4} className="py-2.5 px-4 text-right text-emerald-400 uppercase tracking-wider text-[11px] bg-slate-900">
                   Densidad (% de uso del recurso)
                 </td>
                 {DIAS.map((d) => {
                   const dens = data?.densidad?.[d.key];
                   return (
-                    <td key={d.key} className="py-3 px-1 text-center font-extrabold text-emerald-400">
+                    <td key={d.key} className="py-2.5 px-1 text-center font-extrabold text-emerald-400 bg-slate-900 border-x border-slate-800">
                       {dens !== undefined && dens > 0 ? `${dens}%` : '-'}
                     </td>
                   );
                 })}
-                <td className="py-3 px-3 text-center text-emerald-400 bg-slate-950 font-extrabold text-sm">
+                <td className="py-2.5 px-3 text-center text-emerald-400 bg-slate-950 font-extrabold text-sm">
                   {data?.densidad?.total ?? 0}%
                 </td>
-                <td colSpan={2}></td>
+                <td colSpan={2} className="bg-slate-900"></td>
               </tr>
             </tfoot>
           </table>
