@@ -1,0 +1,50 @@
+name: Supabase Keepalive
+
+on:
+  schedule:
+    - cron: '0 12 */4 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_KEY}" ]; then
+            echo "Error: SUPABASE_URL y SUPABASE_KEY deben estar configurados en los secrets del repositorio."
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          ENDPOINT="${BASE_URL}/rest/v1/avisos?select=id&limit=1"
+          RESP_FILE="$(mktemp)"
+          trap 'rm -f "$RESP_FILE"' EXIT
+
+          CURL_ARGS=(
+            -sS
+            -o "$RESP_FILE"
+            -w "%{http_code}"
+            -H "apikey: ${SUPABASE_KEY}"
+          )
+
+          if [[ "${SUPABASE_KEY}" == eyJ* ]]; then
+            CURL_ARGS+=(-H "Authorization: Bearer ${SUPABASE_KEY}")
+          fi
+
+          HTTP_CODE=$(curl "${CURL_ARGS[@]}" "${ENDPOINT}")
+
+          if [[ ! "${HTTP_CODE}" =~ ^2[0-9]{2}$ ]]; then
+            echo "Error al hacer ping a Supabase. HTTP Status: ${HTTP_CODE}"
+            echo "Cuerpo de la respuesta:"
+            cat "$RESP_FILE"
+            echo ""
+            exit 1
+          fi
+
+          echo "Supabase keepalive exitoso (HTTP ${HTTP_CODE})."
