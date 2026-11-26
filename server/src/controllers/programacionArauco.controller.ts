@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import prisma from '../database/db';
 import { AraucoProgramParserService } from '../services/araucoProgramParser.service';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import b2Storage from '../services/b2Storage.service';
 
 export class ProgramacionAraucoController {
   /**
@@ -763,12 +764,19 @@ export class ProgramacionAraucoController {
       });
 
       // Filtro estricto: solo considerar operaciones legítimas de Arauco (con número de OT numérico)
-      const operaciones = operacionesRaw.filter((o) => {
+      const operacionesFiltradas = operacionesRaw.filter((o) => {
         const ord = String(o.numeroOrden || '').trim();
         const op = String(o.numeroOperacion || '').trim();
         if (/opci/i.test(ord) || /duraci/i.test(ord) || /opci/i.test(op)) return false;
         return /\d{4,12}/.test(ord);
       });
+
+      const operaciones = await Promise.all(
+        operacionesFiltradas.map(async (o) => ({
+          ...o,
+          fotosEjecucion: o.fotosEjecucion ? await b2Storage.resolveFotosJson(o.fotosEjecucion) : o.fotosEjecucion
+        }))
+      );
 
       // 3. Cálculos diarios y totales
       const jornada = dotacion.horasJornada || 7;
@@ -1067,7 +1075,8 @@ export class ProgramacionAraucoController {
         seenOpUrls.add(u);
         return true;
       });
-      const serializedFotos = JSON.stringify(dedupFotos);
+      const fotosNormalizadas = await b2Storage.normalizeFotosList(dedupFotos, 'operaciones');
+      const serializedFotos = JSON.stringify(fotosNormalizadas);
 
       const opActualizada = await prisma.operacionOM.update({
         where: { id },

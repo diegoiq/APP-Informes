@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import prisma from '../database/db';
 import crypto from 'crypto';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import b2Storage from '../services/b2Storage.service';
 
 export class ObrasController {
   /**
@@ -64,7 +65,15 @@ export class ObrasController {
           fotos: true
         }
       });
-      return res.json(entries);
+      const resolvedEntries = await Promise.all(
+        entries.map(async (entry) => ({
+          ...entry,
+          firmaSupervisorUrl: entry.firmaSupervisorUrl ? await b2Storage.resolveUrl(entry.firmaSupervisorUrl) : null,
+          firmaClienteUrl: entry.firmaClienteUrl ? await b2Storage.resolveUrl(entry.firmaClienteUrl) : null,
+          fotos: await b2Storage.resolveFotosList(entry.fotos)
+        }))
+      );
+      return res.json(resolvedEntries);
     } catch (error: any) {
       return res.status(500).json({ message: 'Error al obtener bitácora de obra', error: error.message });
     }
@@ -93,6 +102,18 @@ export class ObrasController {
 
       // Generar token criptográfico único para validación remota del cliente
       const tokenValidacion = crypto.randomBytes(24).toString('hex');
+      const firmaStored = firmaSupervisorUrl
+        ? await b2Storage.normalizeAndUpload(String(firmaSupervisorUrl), 'obras/firmas')
+        : firmaSupervisorUrl;
+      const fotosStored = Array.isArray(fotos)
+        ? await Promise.all(
+            fotos.map(async (f: any) => ({
+              etapa: f.etapa,
+              url: await b2Storage.normalizeAndUpload(String(f.url || ''), 'obras/fotos'),
+              diagnosticoPie: f.diagnosticoPie || ''
+            }))
+          )
+        : [];
 
       const entry = await prisma.libroDiario.create({
         data: {
@@ -103,17 +124,11 @@ export class ObrasController {
           descripcionJornada: descripcionJornada || 'Jornada operativa ejecutada según plan.',
           observacionesSeguridad: observacionesSeguridad || 'Sin incidentes HSE reportados en el frente.',
           supervisorId: req.user.id,
-          firmaSupervisorUrl,
+          firmaSupervisorUrl: firmaStored,
           tokenValidacion,
           emailClienteNotificado,
           fotos: {
-            create: Array.isArray(fotos)
-              ? fotos.map((f: any) => ({
-                  etapa: f.etapa,
-                  url: f.url,
-                  diagnosticoPie: f.diagnosticoPie || ''
-                }))
-              : []
+            create: fotosStored
           }
         },
         include: {
@@ -124,7 +139,13 @@ export class ObrasController {
         }
       });
 
-      return res.status(201).json(entry);
+      const resolvedEntry = {
+        ...entry,
+        firmaSupervisorUrl: entry.firmaSupervisorUrl ? await b2Storage.resolveUrl(entry.firmaSupervisorUrl) : null,
+        fotos: await b2Storage.resolveFotosList(entry.fotos)
+      };
+
+      return res.status(201).json(resolvedEntry);
     } catch (error: any) {
       return res.status(500).json({ message: 'Error al registrar entrada en libro diario', error: error.message });
     }

@@ -3,6 +3,54 @@ import prisma from '../database/db';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import fs from 'fs';
 import path from 'path';
+import b2Storage from '../services/b2Storage.service';
+
+async function normalizeAnexosFotosInput(anexosFotos: any): Promise<string | null | undefined> {
+  if (anexosFotos === undefined) return undefined;
+  if (anexosFotos === null) return null;
+
+  if (Array.isArray(anexosFotos)) {
+    const normalized = await b2Storage.normalizeFotosList(anexosFotos, 'informes/anexos');
+    return JSON.stringify(normalized);
+  }
+
+  if (typeof anexosFotos === 'string') {
+    const trimmed = anexosFotos.trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const normalized = await b2Storage.normalizeFotosList(parsed, 'informes/anexos');
+        return JSON.stringify(normalized);
+      }
+    } catch {
+      // No es JSON array, puede ser un Data URL o URI simple
+    }
+    return b2Storage.normalizeAndUpload(trimmed, 'informes/anexos');
+  }
+
+  return JSON.stringify(anexosFotos);
+}
+
+async function resolveInformeMedia(informe: any): Promise<any> {
+  if (!informe) return informe;
+  const [lugarObraFotoUrl, anexosFotos, firmaElaboroUrl, firmaAproboUrl, fotos] = await Promise.all([
+    informe.lugarObraFotoUrl ? b2Storage.resolveUrl(informe.lugarObraFotoUrl) : Promise.resolve(informe.lugarObraFotoUrl),
+    informe.anexosFotos ? b2Storage.resolveFotosJson(informe.anexosFotos) : Promise.resolve(informe.anexosFotos),
+    informe.firmaElaboroUrl ? b2Storage.resolveUrl(informe.firmaElaboroUrl) : Promise.resolve(informe.firmaElaboroUrl),
+    informe.firmaAproboUrl ? b2Storage.resolveUrl(informe.firmaAproboUrl) : Promise.resolve(informe.firmaAproboUrl),
+    Array.isArray(informe.fotos) ? b2Storage.resolveFotosList(informe.fotos) : Promise.resolve(informe.fotos)
+  ]);
+
+  return {
+    ...informe,
+    lugarObraFotoUrl,
+    anexosFotos,
+    firmaElaboroUrl,
+    firmaAproboUrl,
+    fotos
+  };
+}
 
 function deduplicateFotosInput(fotos: any[]): Array<{
   etapa: string;
@@ -124,7 +172,8 @@ export class InformesController {
 
       await cleanDuplicateFotosInDB(informe);
 
-      return res.json(informe);
+      const resolved = await resolveInformeMedia(informe);
+      return res.json(resolved);
     } catch (error: any) {
       return res.status(500).json({ message: 'Error al obtener informe', error: error.message });
     }
@@ -171,7 +220,14 @@ export class InformesController {
         fotos = []
       } = req.body;
 
-      const fotosUnicas = deduplicateFotosInput(fotos);
+      const fotosUnicas = await b2Storage.normalizeFotosList(deduplicateFotosInput(fotos), 'informes/fotos');
+      const lugarObraStored = lugarObraFotoUrl
+        ? await b2Storage.normalizeAndUpload(String(lugarObraFotoUrl), 'informes/lugar-obra')
+        : lugarObraFotoUrl;
+      const anexosStored = await normalizeAnexosFotosInput(anexosFotos);
+      const firmaElaboroStored = firmaElaboroUrl
+        ? await b2Storage.normalizeAndUpload(String(firmaElaboroUrl), 'informes/firmas')
+        : firmaElaboroUrl;
 
       const nuevoInforme = await prisma.informeCRR.create({
         data: {
@@ -188,9 +244,9 @@ export class InformesController {
           ubicacionTecnica,
           objetivo,
           lugarObraTexto,
-          lugarObraFotoUrl,
+          lugarObraFotoUrl: lugarObraStored,
           anexosTexto,
-          anexosFotos: typeof anexosFotos === 'object' ? JSON.stringify(anexosFotos) : anexosFotos,
+          anexosFotos: anexosStored,
           normativaArauco,
           computosMetricos,
           montajeAndamios,
@@ -198,7 +254,7 @@ export class InformesController {
           criterioReemplazoPerfiles,
           esquemaPintura,
           ordenAseoDossier,
-          firmaElaboroUrl,
+          firmaElaboroUrl: firmaElaboroStored,
           fotos: {
             create: fotosUnicas
           }
@@ -211,7 +267,8 @@ export class InformesController {
         }
       });
 
-      return res.status(201).json(nuevoInforme);
+      const resolvedNuevo = await resolveInformeMedia(nuevoInforme);
+      return res.status(201).json(resolvedNuevo);
     } catch (error: any) {
       return res.status(500).json({ message: 'Error al generar informe CRR', error: error.message });
     }
@@ -249,7 +306,22 @@ export class InformesController {
         fotos
       } = req.body;
 
-      const fotosUnicas = Array.isArray(fotos) ? deduplicateFotosInput(fotos) : null;
+      const fotosUnicas = Array.isArray(fotos)
+        ? await b2Storage.normalizeFotosList(deduplicateFotosInput(fotos), 'informes/fotos')
+        : null;
+      const lugarObraStored =
+        lugarObraFotoUrl !== undefined
+          ? lugarObraFotoUrl
+            ? await b2Storage.normalizeAndUpload(String(lugarObraFotoUrl), 'informes/lugar-obra')
+            : null
+          : undefined;
+      const anexosStored = await normalizeAnexosFotosInput(anexosFotos);
+      const firmaElaboroStored =
+        firmaElaboroUrl !== undefined
+          ? firmaElaboroUrl
+            ? await b2Storage.normalizeAndUpload(String(firmaElaboroUrl), 'informes/firmas')
+            : existente.firmaElaboroUrl
+          : undefined;
 
       const actualizado = await prisma.$transaction(async (tx) => {
         if (fotosUnicas !== null) {
@@ -273,14 +345,10 @@ export class InformesController {
             ...(ubicacionTecnica !== undefined && { ubicacionTecnica: ubicacionTecnica ? String(ubicacionTecnica) : null }),
             ...(objetivo !== undefined && { objetivo: String(objetivo) }),
             ...(lugarObraTexto !== undefined && { lugarObraTexto: String(lugarObraTexto) }),
-            ...(lugarObraFotoUrl !== undefined && { lugarObraFotoUrl: lugarObraFotoUrl ? String(lugarObraFotoUrl) : null }),
+            ...(lugarObraStored !== undefined && { lugarObraFotoUrl: lugarObraStored }),
             ...(anexosTexto !== undefined && { anexosTexto: String(anexosTexto) }),
-            ...(anexosFotos !== undefined && {
-              anexosFotos: typeof anexosFotos === 'object' ? JSON.stringify(anexosFotos) : anexosFotos
-            }),
-            ...(firmaElaboroUrl !== undefined && {
-              firmaElaboroUrl: firmaElaboroUrl ? String(firmaElaboroUrl) : existente.firmaElaboroUrl
-            }),
+            ...(anexosStored !== undefined && { anexosFotos: anexosStored }),
+            ...(firmaElaboroStored !== undefined && { firmaElaboroUrl: firmaElaboroStored }),
             ...(fotosUnicas !== null && {
               fotos: {
                 create: fotosUnicas
@@ -296,7 +364,8 @@ export class InformesController {
         });
       });
 
-      return res.json(actualizado);
+      const resolvedActualizado = await resolveInformeMedia(actualizado);
+      return res.json(resolvedActualizado);
     } catch (error: any) {
       return res.status(500).json({ message: 'Error al actualizar el informe CRR', error: error.message });
     }
@@ -321,6 +390,9 @@ export class InformesController {
       }
 
       await cleanDuplicateFotosInDB(informe);
+
+      const resolvedInforme = await resolveInformeMedia(informe);
+      Object.assign(informe, resolvedInforme);
 
       const templatePath = path.resolve(__dirname, '../../../templates/informe-crr-modelo.html');
       let html = fs.readFileSync(templatePath, 'utf8');

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../database/db';
 import { ProgramacionAraucoController } from './programacionArauco.controller';
+import b2Storage from '../services/b2Storage.service';
 
 // 1. REGLA 1: Prefijos oficiales explícitos de la planilla Arauco (Máxima prioridad)
 // Ejemplos: "CIV- Caida de escombros", "CIV-Drenaje Sala", "SOL-Estruct canaleta Catedral", "SOL- ..."
@@ -246,52 +247,55 @@ export class OperariosController {
         }
       });
 
-      // Mapear, clasificar y procesar fotos
-      const procesadas = operacionesRaw.map((op) => {
-        let fotos: any[] = [];
-        if (op.fotosEjecucion) {
-          try {
-            const parsed = JSON.parse(op.fotosEjecucion);
-            if (Array.isArray(parsed)) {
-              fotos = parsed.map((item) =>
-                typeof item === 'string'
-                  ? { url: item, etapa: 'Durante', comentario: '', fecha: op.fechaEjecucion || op.actualizadoEn }
-                  : {
-                      url: item.url,
-                      etapa: item.etapa || 'Durante',
-                      comentario: item.comentario || '',
-                      fecha: item.fecha || op.fechaEjecucion || op.actualizadoEn,
-                      operario: item.operario || ''
-                    }
-              );
+      // Mapear, clasificar y procesar fotos (resolviendo URLs firmadas de B2 si corresponde)
+      const procesadas = await Promise.all(
+        operacionesRaw.map(async (op) => {
+          let fotos: any[] = [];
+          if (op.fotosEjecucion) {
+            try {
+              const parsed = JSON.parse(op.fotosEjecucion);
+              if (Array.isArray(parsed)) {
+                fotos = parsed.map((item) =>
+                  typeof item === 'string'
+                    ? { url: item, etapa: 'Durante', comentario: '', fecha: op.fechaEjecucion || op.actualizadoEn }
+                    : {
+                        url: item.url,
+                        etapa: item.etapa || 'Durante',
+                        comentario: item.comentario || '',
+                        fecha: item.fecha || op.fechaEjecucion || op.actualizadoEn,
+                        operario: item.operario || ''
+                      }
+                );
+                fotos = await b2Storage.resolveFotosList(fotos);
+              }
+            } catch {
+              fotos = [];
             }
-          } catch {
-            fotos = [];
           }
-        }
 
-        const categoria = clasificarOperacion(op);
-        const esNuevaTerreno =
-          op.statusSistema === 'CREADA_TERRENO' ||
-          op.numeroOrden.startsWith('TERR-') ||
-          (op.comentariosEjecucion || '').includes('Reportada por');
+          const categoria = clasificarOperacion(op);
+          const esNuevaTerreno =
+            op.statusSistema === 'CREADA_TERRENO' ||
+            op.numeroOrden.startsWith('TERR-') ||
+            (op.comentariosEjecucion || '').includes('Reportada por');
 
-        return {
-          id: op.id,
-          numeroOrden: op.numeroOrden,
-          numeroOperacion: op.numeroOperacion,
-          textoOperacion: op.textoOperacion,
-          ubicacionTecnica: op.ubicacionTecnica || op.aviso?.ubicacionTecnica || 'AR-PLANTA-CRR',
-          categoria, // 'civil', 'soldador', 'ambos'
-          estadoEjecucion: op.estadoEjecucion || 'Pendiente',
-          comentariosEjecucion: op.comentariosEjecucion || '',
-          fotos,
-          esNuevaTerreno,
-          horasEstimadas: op.horasEstimadas,
-          hhTotalProgramado: op.hhTotalProgramado,
-          aviso: op.aviso
-        };
-      });
+          return {
+            id: op.id,
+            numeroOrden: op.numeroOrden,
+            numeroOperacion: op.numeroOperacion,
+            textoOperacion: op.textoOperacion,
+            ubicacionTecnica: op.ubicacionTecnica || op.aviso?.ubicacionTecnica || 'AR-PLANTA-CRR',
+            categoria, // 'civil', 'soldador', 'ambos'
+            estadoEjecucion: op.estadoEjecucion || 'Pendiente',
+            comentariosEjecucion: op.comentariosEjecucion || '',
+            fotos,
+            esNuevaTerreno,
+            horasEstimadas: op.horasEstimadas,
+            hhTotalProgramado: op.hhTotalProgramado,
+            aviso: op.aviso
+          };
+        })
+      );
 
       // Filtrar por especialidad estricta (Separación absoluta Civil vs Soldador)
       let filtradas = procesadas;
@@ -363,8 +367,8 @@ export class OperariosController {
         }
       }
 
-      // Evitar duplicados
-      const fotoTrim = String(fotoUrl).trim();
+      // Subir a Backblaze B2 si está configurado y evitar duplicados
+      const fotoTrim = await b2Storage.normalizeAndUpload(String(fotoUrl).trim(), 'operaciones');
       const yaExiste = fotosActuales.some((f) => {
         const u = typeof f === 'string' ? f : f?.url;
         return u === fotoTrim;
@@ -484,11 +488,12 @@ export class OperariosController {
         }
       });
 
-      // 2. Si vino foto inicial
+      // 2. Si vino foto inicial (subir a B2 si está configurado)
       const fotosArray: any[] = [];
       if (fotoInicial) {
+        const storedUrl = await b2Storage.normalizeAndUpload(String(fotoInicial).trim(), 'operaciones');
         fotosArray.push({
-          url: fotoInicial,
+          url: storedUrl,
           etapa: 'Antes',
           comentario: `Foto inicial al reportar tarea (${operarioNombre})`,
           operario: operarioNombre,
