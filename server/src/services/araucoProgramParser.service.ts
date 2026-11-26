@@ -212,8 +212,8 @@ export class AraucoProgramParserService {
     const opLunes = readOperariosDia('M', 'L');
     const opMartes = readOperariosDia('N', 'M');
 
-    // Metadatos y buffer del archivo original guardado para persistencia en BD
-    const archivoData = fileBuffer.toString('base64');
+    // Metadatos del archivo importado (no se guarda el binario Base64 en PostgreSQL para mantener la BD liviana)
+    const archivoData: string | null = null;
     const archivoTamano = fileBuffer.length;
     const archivoFecha = new Date();
     const archivoMimeType = mimeType || 'application/vnd.ms-excel.sheet.macroEnabled.12';

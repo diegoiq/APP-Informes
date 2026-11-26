@@ -1268,7 +1268,8 @@ export class ProgramacionAraucoController {
   }
 
   /**
-   * Descarga el documento oficial (.xlsm / .xlsx) guardado para la PS solicitada
+   * Genera y descarga un resumen en formato .txt armado dinámicamente desde las tablas de la BD
+   * (sin almacenar archivos binarios Base64 en PostgreSQL).
    */
   public static async downloadDocumento(req: Request, res: Response) {
     try {
@@ -1276,34 +1277,106 @@ export class ProgramacionAraucoController {
       const anio = parseInt(String(req.query.anio || '2026'), 10);
       const ptoTbjo = String(req.query.ptoTbjo || '340CRR').trim();
 
-      const dotacion = await prisma.dotacionSemanalArauco.findUnique({
-        where: {
-          semana_anio_ptoTbjo: { semana, anio, ptoTbjo }
-        },
-        select: {
-          archivoNombre: true,
-          archivoData: true,
-          archivoMimeType: true
-        }
-      });
+      const [dotacion, operaciones] = await Promise.all([
+        prisma.dotacionSemanalArauco.findUnique({
+          where: { semana_anio_ptoTbjo: { semana, anio, ptoTbjo } },
+          select: {
+            semana: true,
+            anio: true,
+            ptoTbjo: true,
+            grupoPlanif: true,
+            fechaInicio: true,
+            fechaFin: true,
+            opMiercoles: true,
+            opJueves: true,
+            opViernes: true,
+            opSabado: true,
+            opDomingo: true,
+            opLunes: true,
+            opMartes: true,
+            horasJornada: true,
+            archivoNombre: true,
+            archivoFecha: true
+          }
+        }),
+        prisma.operacionOM.findMany({
+          where: {
+            semanaProg: semana,
+            anioProg: anio,
+            activo: true,
+            ...(ptoTbjo
+              ? {
+                  OR: [
+                    { ptoTbjo: { contains: ptoTbjo, mode: 'insensitive' } },
+                    { ptoTbjo: null },
+                    { ptoTbjo: '' }
+                  ]
+                }
+              : {})
+          },
+          orderBy: [{ numeroOrden: 'asc' }, { numeroOperacion: 'asc' }],
+          select: {
+            numeroOrden: true,
+            numeroOperacion: true,
+            textoOperacion: true,
+            ubicacionTecnica: true,
+            hhTotalProgramado: true,
+            estadoEjecucion: true,
+            comentariosEjecucion: true
+          }
+        })
+      ]);
 
-      if (!dotacion || !dotacion.archivoData) {
+      if (!dotacion && operaciones.length === 0) {
         return res.status(404).json({
-          message: `No se encontró ningún documento guardado para PS${semana}${anio} (${ptoTbjo}).`
+          message: `No se encontraron datos cargados para PS${semana}${anio} (${ptoTbjo}).`
         });
       }
 
-      const fileBuffer = Buffer.from(dotacion.archivoData, 'base64');
-      const filename = dotacion.archivoNombre || `PS${semana}${anio}_${ptoTbjo}.xlsm`;
-      const mimeType = dotacion.archivoMimeType || 'application/vnd.ms-excel.sheet.macroEnabled.12';
+      const fmtDate = (d?: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : 'N/D');
+      const totalHHProg = operaciones.reduce((acc, o) => acc + (o.hhTotalProgramado || 0), 0);
+      const jornada = dotacion?.horasJornada || 7;
+      const totalOpDias = dotacion
+        ? dotacion.opMiercoles + dotacion.opJueves + dotacion.opViernes + dotacion.opSabado + dotacion.opDomingo + dotacion.opLunes + dotacion.opMartes
+        : 0;
 
-      res.setHeader('Content-Type', mimeType);
+      const lines: string[] = [
+        `====================================================================`,
+        `RESUMEN PROGRAMA SEMANAL - PS${semana}${anio} (${ptoTbjo})`,
+        `====================================================================`,
+        `Generado:       ${new Date().toLocaleString('es-AR')}`,
+        `Período:        ${fmtDate(dotacion?.fechaInicio)} a ${fmtDate(dotacion?.fechaFin)}`,
+        `Archivo origen: ${dotacion?.archivoNombre || 'Carga en sistema'}`,
+        `Dotación (Mi-Ma): ${dotacion ? `${dotacion.opMiercoles}-${dotacion.opJueves}-${dotacion.opViernes}-${dotacion.opSabado}-${dotacion.opDomingo}-${dotacion.opLunes}-${dotacion.opMartes}` : 'N/D'} (${totalOpDias * jornada} HH disp.)`,
+        `Total Tareas:   ${operaciones.length} | HH Programadas: ${totalHHProg.toFixed(1)} HH`,
+        ``,
+        `--------------------------------------------------------------------`,
+        `DETALLE DE OPERACIONES`,
+        `--------------------------------------------------------------------`
+      ];
+
+      operaciones.forEach((op, idx) => {
+        lines.push(
+          `${String(idx + 1).padStart(3, '0')}. OT ${op.numeroOrden} / Op ${op.numeroOperacion} | ${op.hhTotalProgramado.toFixed(1)} HH | [${op.estadoEjecucion || 'Pendiente'}]`
+        );
+        lines.push(`     Ubicación: ${op.ubicacionTecnica || 'N/D'}`);
+        lines.push(`     Tarea:     ${op.textoOperacion}`);
+        if (op.comentariosEjecucion) {
+          lines.push(`     Avance:    ${op.comentariosEjecucion.replace(/\r?\n/g, ' | ')}`);
+        }
+        lines.push('');
+      });
+
+      const txtBuffer = Buffer.from(lines.join('\n'), 'utf8');
+      const filename = `PS${semana}${anio}_${ptoTbjo}_Resumen.txt`;
+
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"`);
-      res.setHeader('Content-Length', fileBuffer.length);
-      return res.send(fileBuffer);
+      res.setHeader('Content-Length', txtBuffer.length);
+      return res.send(txtBuffer);
     } catch (error: any) {
-      console.error('Error al descargar documento de la PS:', error);
-      return res.status(500).json({ message: 'Error al descargar documento', error: error.message });
+      console.error('Error al generar resumen TXT de la PS:', error);
+      return res.status(500).json({ message: 'Error al generar resumen TXT', error: error.message });
     }
   }
 
