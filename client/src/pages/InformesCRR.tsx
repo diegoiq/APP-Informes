@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
-import { compressImage } from '../services/imageCompressor';
+import { compressAndUploadImage } from '../services/imageCompressor';
 import SignatureCanvas from 'react-signature-canvas';
 import {
   FileText,
@@ -164,7 +164,7 @@ export const InformesCRR: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const comp = await compressImage(file, 1024, 1024, 100 * 1024);
+      const comp = await compressAndUploadImage(file, 'informes/fotos', 1024, 1024, 100 * 1024);
       if (comp) setLugarObraFotoUrl(comp);
     } catch {
       const reader = new FileReader();
@@ -178,7 +178,7 @@ export const InformesCRR: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const comp = await compressImage(file, 1024, 1024, 100 * 1024);
+      const comp = await compressAndUploadImage(file, 'informes/fotos', 1024, 1024, 100 * 1024);
       if (comp) setTempFotoUrl(comp);
     } catch {
       const reader = new FileReader();
@@ -221,7 +221,7 @@ export const InformesCRR: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const comp = await compressImage(file, 1024, 1024, 100 * 1024);
+      const comp = await compressAndUploadImage(file, 'informes/fotos', 1024, 1024, 100 * 1024);
       if (comp) {
         setAnexosFotosList((prev) => (prev.includes(comp) ? prev : [...prev, comp]));
       }

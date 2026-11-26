@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
-import { compressImage } from '../services/imageCompressor';
+import { compressAndUploadImage } from '../services/imageCompressor';
 import {
   CalendarDays,
   UploadCloud,
@@ -329,7 +329,7 @@ export const ProgramacionSemanal: React.FC = () => {
     for (const file of Array.from(files)) {
       if (!file.type.startsWith('image/')) continue;
       try {
-        const compressedBase64 = await compressImage(file, 1024, 1024, 100 * 1024);
+        const compressedBase64 = await compressAndUploadImage(file, 'operaciones', 1024, 1024, 100 * 1024);
         if (compressedBase64) {
           setFotosEjecucion((prev) => {
             if (prev.some((f) => f.url === compressedBase64)) return prev;
@@ -361,7 +361,7 @@ export const ProgramacionSemanal: React.FC = () => {
         fotosEjecucion.map(async (item) => {
           if (item.url && item.url.startsWith('data:image/') && item.url.length > 130000) {
             try {
-              const comp = await compressImage(item.url, 1024, 1024, 100 * 1024);
+              const comp = await compressAndUploadImage(item.url, 'operaciones', 1024, 1024, 100 * 1024);
               return { ...item, url: comp };
             } catch {
               return item;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-import { compressImage } from '../services/imageCompressor';
+import { compressAndUploadImage } from '../services/imageCompressor';
 import {
   X,
   Camera,
@@ -120,7 +120,7 @@ export const ModalRelevamientoPS: React.FC<ModalRelevamientoPSProps> = ({
       }
 
       try {
-        const compressed = await compressImage(file, 1024, 1024, 100 * 1024);
+        const compressed = await compressAndUploadImage(file, 'operaciones', 1024, 1024, 100 * 1024);
         if (compressed) {
           setFotos((prev) => [...prev, compressed]);
         }

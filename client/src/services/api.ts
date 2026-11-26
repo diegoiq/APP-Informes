@@ -1,8 +1,25 @@
+import { edgeCache } from '../utils/edgeCache';
+
 const API_URL = import.meta.env.VITE_API_URL || (
   typeof window !== 'undefined' && window.location.hostname !== 'localhost'
     ? '/api'
     : 'http://localhost:4000/api'
 );
+
+const CACHEABLE_PREFIXES = [
+  '/programacion/arauco',
+  '/operarios/',
+  '/informes',
+  '/avisos',
+  '/obras',
+  '/personal',
+  '/operaciones/backlog'
+];
+
+function getModulePrefix(endpoint: string): string | null {
+  const clean = endpoint.split('?')[0];
+  return CACHEABLE_PREFIXES.find((p) => clean.startsWith(p)) || null;
+}
 
 class ApiService {
   private getToken(): string | null {
@@ -10,6 +27,17 @@ class ApiService {
   }
 
   private async request(endpoint: string, options: RequestInit = {}, retries: number = 2): Promise<any> {
+    const method = (options.method || 'GET').toUpperCase();
+    const cachePrefix = getModulePrefix(endpoint);
+    const isCacheableGet = method === 'GET' && Boolean(cachePrefix);
+
+    if (isCacheableGet) {
+      const cached = await edgeCache.get(endpoint, false);
+      if (cached !== null) {
+        return cached;
+      }
+    }
+
     const token = this.getToken();
     const headers: Record<string, string> = {
       ...(options.headers as Record<string, string>),
@@ -49,6 +77,19 @@ class ApiService {
         throw new Error(errorMsg);
       }
 
+      if (isCacheableGet) {
+        await edgeCache.set(endpoint, data, 180_000); // 3 minutos en IndexedDB del dispositivo
+      } else if (method !== 'GET' && cachePrefix) {
+        await edgeCache.invalidatePrefix(cachePrefix);
+        // Si se modifican operaciones desde Portal Operarios, invalidar también Programación Arauco y viceversa
+        if (cachePrefix === '/operarios/') {
+          await edgeCache.invalidatePrefix('/programacion/arauco');
+        } else if (cachePrefix === '/programacion/arauco') {
+          await edgeCache.invalidatePrefix('/operarios/');
+          await edgeCache.invalidatePrefix('/informes');
+        }
+      }
+
       return data;
     } catch (err: any) {
       // Reintento ante fallos de conexión por suspensión de Render
@@ -56,8 +97,26 @@ class ApiService {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         return this.request(endpoint, options, retries - 1);
       }
+      // Fallback de borde: si falló la red o Supabase está restringido, intentar devolver copia local de IndexedDB
+      if (isCacheableGet) {
+        const stale = await edgeCache.get(endpoint, true);
+        if (stale !== null) {
+          return stale;
+        }
+      }
       throw err;
     }
+  }
+
+  public clearEdgeCache() {
+    return edgeCache.clear();
+  }
+
+  public presignUpload(mimeType: string, folder: string, hash?: string) {
+    return this.request('/storage/presign-upload', {
+      method: 'POST',
+      body: JSON.stringify({ mimeType, folder, hash })
+    }, 0);
   }
 
   // Auth

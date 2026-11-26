@@ -1,3 +1,5 @@
+import api from './api';
+
 /**
  * Comprime y redimensiona una imagen en el navegador garantizando un peso máximo (por defecto 100 KB).
  * Convierte fotos pesadas de cámaras de celulares (5MB - 15MB) a un formato ultraliviano (<= 100 KB)
@@ -98,4 +100,68 @@ export async function compressImage(
       reader.readAsDataURL(fileOrBase64);
     }
   });
+}
+
+function dataUrlToBlob(dataUrl: string): { blob: Blob; mimeType: string } {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header.match(/data:([^;]+);base64/);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { blob: new Blob([bytes], { type: mimeType }), mimeType };
+}
+
+async function sha256Hex(blob: Blob): Promise<string | undefined> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return undefined;
+  try {
+    const buffer = await blob.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Comprime la imagen en el dispositivo y la sube directamente a Backblaze B2 (sin pasar por Render).
+ * Si B2 no está disponible o falla la subida directa (ej. CORS local), hace fallback seguro al Base64 comprimido.
+ */
+export async function compressAndUploadImage(
+  fileOrBase64: File | string,
+  folder = 'uploads',
+  maxWidth = 1024,
+  maxHeight = 1024,
+  maxSizeBytes = 100 * 1024
+): Promise<string> {
+  const compressedDataUrl = await compressImage(fileOrBase64, maxWidth, maxHeight, maxSizeBytes);
+  if (!compressedDataUrl.startsWith('data:')) {
+    return compressedDataUrl;
+  }
+
+  try {
+    const { blob, mimeType } = dataUrlToBlob(compressedDataUrl);
+    const hash = await sha256Hex(blob);
+    const presign = await api.presignUpload(mimeType, folder, hash);
+
+    if (presign?.configured && presign?.uploadUrl && presign?.downloadUrl) {
+      const putRes = await fetch(presign.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': mimeType },
+        body: blob
+      });
+
+      if (putRes.ok) {
+        return presign.downloadUrl;
+      }
+    }
+  } catch {
+    // Fallback silencioso a Base64 comprimido si el dispositivo está offline o CORS bloqueado
+  }
+
+  return compressedDataUrl;
 }

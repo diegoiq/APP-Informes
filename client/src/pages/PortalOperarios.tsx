@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
-import { compressImage } from '../services/imageCompressor';
+import { compressAndUploadImage } from '../services/imageCompressor';
 import {
   HardHat,
   Search,
@@ -211,7 +211,7 @@ export const PortalOperarios: React.FC = () => {
     if (!file) return;
 
     try {
-      const compressed = await compressImage(file, 1024, 1024, 100 * 1024);
+      const compressed = await compressAndUploadImage(file, 'operaciones', 1024, 1024, 100 * 1024);
       setFotoBase64(compressed);
     } catch (err) {
       alert('No se pudo procesar la fotografía.');
@@ -223,7 +223,7 @@ export const PortalOperarios: React.FC = () => {
     if (!file) return;
 
     try {
-      const compressed = await compressImage(file, 1024, 1024, 100 * 1024);
+      const compressed = await compressAndUploadImage(file, 'operaciones', 1024, 1024, 100 * 1024);
       setNuevaFotoInicial(compressed);
     } catch (err) {
       alert('No se pudo procesar la fotografía.');

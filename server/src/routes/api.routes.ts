@@ -93,4 +93,19 @@ router.post('/operarios/tareas/:id/cambiar-cuadrilla', OperariosController.cambi
 router.post('/operarios/tareas/nueva', OperariosController.crearTareaNueva);
 router.get('/operarios/personal', OperariosController.getPersonal);
 
+// 10. ALMACENAMIENTO DIRECTO EN BORDE (BACKBLAZE B2 PRESIGNED PUT)
+router.post('/storage/presign-upload', async (req, res) => {
+  try {
+    const { mimeType = 'image/jpeg', folder = 'uploads', hash } = req.body || {};
+    const { b2Storage } = await import('../services/b2Storage.service');
+    const result = await b2Storage.getPresignedUpload(String(mimeType), String(folder), hash ? String(hash) : undefined);
+    if (!result) {
+      return res.json({ configured: false });
+    }
+    return res.json({ configured: true, ...result });
+  } catch (err: any) {
+    return res.status(500).json({ configured: false, message: err?.message || 'Error generando URL firmada B2' });
+  }
+});
+
 export default router;

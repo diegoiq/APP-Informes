@@ -248,6 +248,36 @@ class B2StorageService {
   }
 
   /**
+   * Genera una URL firmada PUT para que el dispositivo suba directamente a B2 sin pasar por Render.
+   */
+  public async getPresignedUpload(
+    mimeType: string,
+    folder: string,
+    fileHash?: string
+  ): Promise<{ uploadUrl: string; downloadUrl: string; b2Uri: string; key: string } | null> {
+    if (!this.isConfigured()) return null;
+
+    const { bucket } = this.getConfig();
+    const ext = MIME_TO_EXT[mimeType] || 'jpg';
+    const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
+    const id = fileHash && /^[a-f0-9]{16,64}$/i.test(fileHash)
+      ? fileHash.slice(0, 32)
+      : crypto.randomUUID().replace(/-/g, '');
+    const key = `${cleanFolder}/${id}.${ext}`;
+
+    const putCmd = new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ContentType: mimeType
+    });
+    const uploadUrl = await getSignedUrl(this.getClient(), putCmd, { expiresIn: 900 });
+    const b2Uri = `${B2_PREFIX}${key}`;
+    const downloadUrl = await this.resolveUrl(b2Uri);
+
+    return { uploadUrl, downloadUrl, b2Uri, key };
+  }
+
+  /**
    * Elimina un objeto en B2 si su URI empieza con `b2://`.
    */
   public async deleteIfB2(value: string | null | undefined): Promise<void> {
