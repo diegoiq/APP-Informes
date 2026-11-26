@@ -32,7 +32,20 @@ export class AdminController {
         prisma.personal.count(),
         prisma.dotacionSemanalArauco.findMany({
           orderBy: [{ anio: 'desc' }, { semana: 'desc' }],
-          take: 10
+          take: 10,
+          select: {
+            semana: true,
+            anio: true,
+            ptoTbjo: true,
+            horasJornada: true,
+            opMiercoles: true,
+            opJueves: true,
+            opViernes: true,
+            opSabado: true,
+            opDomingo: true,
+            opLunes: true,
+            opMartes: true
+          }
         })
       ]);
 

@@ -51,8 +51,6 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     fetchSystemStatus();
-    const interval = setInterval(fetchSystemStatus, 60000);
-    return () => clearInterval(interval);
   }, []);
 
   const handleNavbarClear = async () => {

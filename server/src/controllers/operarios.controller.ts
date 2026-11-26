@@ -209,7 +209,8 @@ export class OperariosController {
       if (!semana || !anio) {
         const ultimaDotacion = await prisma.dotacionSemanalArauco.findFirst({
           where: { ptoTbjo },
-          orderBy: [{ anio: 'desc' }, { semana: 'desc' }]
+          orderBy: [{ anio: 'desc' }, { semana: 'desc' }],
+          select: { semana: true, anio: true }
         });
         semana = ultimaDotacion?.semana || 44;
         anio = ultimaDotacion?.anio || 2026;
@@ -454,7 +455,8 @@ export class OperariosController {
       if (!semanaProg || !anioProg) {
         const ultimaDotacion = await prisma.dotacionSemanalArauco.findFirst({
           where: { ptoTbjo },
-          orderBy: [{ anio: 'desc' }, { semana: 'desc' }]
+          orderBy: [{ anio: 'desc' }, { semana: 'desc' }],
+          select: { semana: true, anio: true }
         });
         semanaProg = ultimaDotacion?.semana || 44;
         anioProg = ultimaDotacion?.anio || 2026;

@@ -376,7 +376,8 @@ export class AvisosController {
             anio: anioNum,
             ptoTbjo
           }
-        }
+        },
+        select: { id: true }
       });
 
       if (!dotacion) {

@@ -183,6 +183,29 @@ export class ProgramacionAraucoController {
     const dotacion = await prisma.dotacionSemanalArauco.findUnique({
       where: {
         semana_anio_ptoTbjo: { semana, anio, ptoTbjo }
+      },
+      select: {
+        id: true,
+        semana: true,
+        anio: true,
+        ptoTbjo: true,
+        grupoPlanif: true,
+        fechaInicio: true,
+        fechaFin: true,
+        opMiercoles: true,
+        opJueves: true,
+        opViernes: true,
+        opSabado: true,
+        opDomingo: true,
+        opLunes: true,
+        opMartes: true,
+        horasJornada: true,
+        comentario: true,
+        activo: true,
+        archivoNombre: true,
+        archivoTamano: true,
+        archivoMimeType: true,
+        archivoFecha: true
       }
     });
 
@@ -423,7 +446,11 @@ export class ProgramacionAraucoController {
     // Buscar todas las dotaciones de ese año y filtrar las del mes correspondiente (o todas las semanas cargadas del mes)
     const todasDotaciones = await prisma.dotacionSemanalArauco.findMany({
       where: { anio, ptoTbjo },
-      orderBy: { semana: 'asc' }
+      orderBy: { semana: 'asc' },
+      select: {
+        semana: true,
+        fechaInicio: true
+      }
     });
 
     const dotacionesMes = todasDotaciones.filter((d) => {
@@ -635,7 +662,7 @@ export class ProgramacionAraucoController {
       let semana = req.query.semana ? parseInt(String(req.query.semana), 10) : 44;
       let anio = req.query.anio ? parseInt(String(req.query.anio), 10) : 2026;
 
-      // 1. Obtener o crear dotación semanal por defecto
+      // 1. Obtener o crear dotación semanal por defecto (excluyendo archivoData Base64 para ahorrar egress)
       let dotacion = await prisma.dotacionSemanalArauco.findUnique({
         where: {
           semana_anio_ptoTbjo: {
@@ -643,6 +670,31 @@ export class ProgramacionAraucoController {
             anio,
             ptoTbjo
           }
+        },
+        select: {
+          id: true,
+          semana: true,
+          anio: true,
+          ptoTbjo: true,
+          grupoPlanif: true,
+          fechaInicio: true,
+          fechaFin: true,
+          opMiercoles: true,
+          opJueves: true,
+          opViernes: true,
+          opSabado: true,
+          opDomingo: true,
+          opLunes: true,
+          opMartes: true,
+          horasJornada: true,
+          comentario: true,
+          activo: true,
+          archivoNombre: true,
+          archivoTamano: true,
+          archivoMimeType: true,
+          archivoFecha: true,
+          creadoEn: true,
+          actualizadoEn: true
         }
       });
 
@@ -784,10 +836,10 @@ export class ProgramacionAraucoController {
       ]);
 
       // Omitir archivoData base64 pesado del payload general de dotación para optimizar rendimiento
-      const { archivoData, ...dotacionInfo } = dotacion as any;
+      const { archivoData: _omit, ...dotacionInfo } = dotacion as any;
       const dotacionSanitized = {
         ...dotacionInfo,
-        tieneDocumento: Boolean(dotacion.archivoNombre || archivoData)
+        tieneDocumento: Boolean(dotacion.archivoNombre)
       };
 
       return res.json({
@@ -1033,7 +1085,8 @@ export class ProgramacionAraucoController {
 
       // Obtener mes correspondiente a la semana de la operación
       const dot = await prisma.dotacionSemanalArauco.findUnique({
-        where: { semana_anio_ptoTbjo: { semana, anio, ptoTbjo } }
+        where: { semana_anio_ptoTbjo: { semana, anio, ptoTbjo } },
+        select: { fechaInicio: true }
       }).catch(() => null);
       const mesOp = dot?.fechaInicio ? new Date(dot.fechaInicio).getUTCMonth() + 1 : new Date().getMonth() + 1;
 
@@ -1079,7 +1132,8 @@ export class ProgramacionAraucoController {
     try {
       const { semana = 44, anio = 2026, ptoTbjo = '340CRR' } = req.body;
       const dot = await prisma.dotacionSemanalArauco.findUnique({
-        where: { semana_anio_ptoTbjo: { semana: Number(semana), anio: Number(anio), ptoTbjo: String(ptoTbjo) } }
+        where: { semana_anio_ptoTbjo: { semana: Number(semana), anio: Number(anio), ptoTbjo: String(ptoTbjo) } },
+        select: { fechaInicio: true }
       });
       const mes = dot?.fechaInicio ? new Date(dot.fechaInicio).getUTCMonth() + 1 : new Date().getMonth() + 1;
 
@@ -1258,7 +1312,8 @@ export class ProgramacionAraucoController {
       const dotacion = await prisma.dotacionSemanalArauco.findUnique({
         where: {
           semana_anio_ptoTbjo: { semana, anio, ptoTbjo }
-        }
+        },
+        select: { id: true }
       });
 
       if (!dotacion) {
